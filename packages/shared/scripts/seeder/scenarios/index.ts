@@ -3,6 +3,7 @@ import { agentScopeScenario } from "./agent-scope";
 import { agentTimelineScenario } from "./agent-timeline";
 import { annotationQueueScenario } from "./annotation-queue";
 import { assistantSkillsScenario } from "./assistant-skills";
+import { contentPartsScenario } from "./content-parts";
 import { customModelsScenario } from "./custom-models";
 import { deepChainScenario } from "./deep-chain";
 import { evaluatorGalleryScenario } from "./evaluator-gallery";
@@ -38,6 +39,7 @@ export const scenarios: Record<string, ScenarioDefinition> = {
   "agent-graph": agentGraphScenario,
   "agent-scope": agentScopeScenario,
   "assistant-skills": assistantSkillsScenario,
+  "content-parts": contentPartsScenario,
   "deep-chain": deepChainScenario,
   "evaluator-gallery": evaluatorGalleryScenario,
   "experiment-io": experimentIoScenario,

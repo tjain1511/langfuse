@@ -22,6 +22,7 @@ import {
   MediaEnabledFields,
 } from "@/src/features/media/validation";
 import { useCollapseSystemPromptPreference } from "@/src/hooks/useCollapsibleSystemPrompt";
+import { structuredTextAssistantMessage } from "../../parsers/__tests__/structuredTextOutput.fixtures";
 
 const TOOLS_COLLAPSED_KEY = "toolsSectionCollapsed";
 
@@ -1790,5 +1791,37 @@ export const CollapsedSystemPromptMedia = meta.story({
       "src",
       new URL(imageUrl, window.location.href).href,
     );
+  },
+});
+
+export const StructuredTextNextToToolCall = meta.story({
+  name: "(Test) Structured-output text part stays visible next to a tool call",
+  args: {
+    input: [{ role: "user", content: "What is blocking APP-1182?" }],
+    output: {
+      ...structuredTextAssistantMessage,
+      content: [
+        { type: "reasoning", text: "Checking notes and emails." },
+        ...structuredTextAssistantMessage.content,
+        {
+          type: "tool-call",
+          toolCallId: "call-1",
+          toolName: "add_appointment",
+          input: { appointmentId: "ap1" },
+        },
+      ],
+    },
+  },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(canvas.getAllByText(/add_appointment/)[0]).toBeVisible();
+    await expect(
+      canvas.getAllByText("Checking notes and emails.")[0],
+    ).toBeVisible();
+    await expect(canvasElement).toHaveTextContent(
+      "Application Pending has lasted 16 days",
+    );
+    await expect(
+      canvas.queryByRole("button", { name: "Show passthrough JSON data" }),
+    ).not.toBeInTheDocument();
   },
 });

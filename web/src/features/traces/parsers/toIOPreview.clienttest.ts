@@ -6,6 +6,10 @@ import {
 } from "@langfuse/shared/src/utils/normalized-io";
 import { WORKER_PARSE_LIMITS } from "@/src/workers/json-parser.protocol";
 import { toIOPreview } from "./toIOPreview";
+import {
+  structuredTextAnswer,
+  structuredTextAssistantMessage,
+} from "./__tests__/structuredTextOutput.fixtures";
 
 const emptySpan = { input: undefined, output: undefined, metadata: undefined };
 
@@ -240,6 +244,146 @@ describe("toIOPreview", () => {
 
       expect(message?.content).toBeUndefined();
       expect(message?.json).toEqual({ a: 1 });
+    });
+
+    it("renders data inline next to a tool call instead of hiding it as passthrough", () => {
+      const message = toIOPreview(
+        userMessage([
+          { type: "data", value: { a: 1 } },
+          { type: "tool-call", toolCallId: "c1", toolName: "f", input: {} },
+        ]),
+      ).allMessages[0];
+
+      expect(message?.json).toBeUndefined();
+      expect(message?.content).toEqual([
+        { type: "text", text: jsonText({ a: 1 }) },
+      ]);
+      expect(message?.tool_calls).toHaveLength(1);
+    });
+
+    it("renders data inline next to reasoning so the reasoning is kept", () => {
+      const message = toIOPreview(
+        userMessage([
+          {
+            type: "reasoning",
+            content: { kind: "text", text: "Thinking it over." },
+          },
+          { type: "data", value: { a: 1 } },
+        ]),
+      ).allMessages[0];
+
+      expect(message?.json).toBeUndefined();
+      expect(message?.thinking).toEqual([
+        { type: "thinking", content: "Thinking it over." },
+      ]);
+      expect(message?.content).toEqual([
+        { type: "text", text: jsonText({ a: 1 }) },
+      ]);
+    });
+  });
+
+  describe("structured-output text parts (`text` is an object)", () => {
+    const toAssistant = (output: unknown) =>
+      toIOPreview(
+        normalizeSpanIO({
+          input: [{ role: "user", content: "What is blocking APP-1182?" }],
+          output,
+          metadata: undefined,
+        }),
+      ).allMessages.find((m) => m.role === "assistant");
+    const jsonText = (value: unknown) =>
+      "```json\n" + JSON.stringify(value, null, 2) + "\n```";
+
+    it("shows the reported payload's answer as the message body", () => {
+      const message = toAssistant(structuredTextAssistantMessage);
+
+      // Alone in its message the answer renders as a JSON table, not empty.
+      expect(message?.content).toBeUndefined();
+      expect(message?.json).toEqual(structuredTextAnswer);
+    });
+
+    it("keeps the answer visible next to a tool call", () => {
+      const message = toAssistant({
+        ...structuredTextAssistantMessage,
+        content: [
+          ...structuredTextAssistantMessage.content,
+          {
+            type: "tool-call",
+            toolCallId: "call-1",
+            toolName: "add_appointment",
+            input: { appointmentId: "ap1" },
+          },
+        ],
+      });
+
+      expect(message?.json).toBeUndefined();
+      expect(message?.content).toEqual([
+        { type: "text", text: jsonText(structuredTextAnswer) },
+      ]);
+      expect(message?.tool_calls?.[0]?.name).toBe("add_appointment");
+    });
+
+    it("keeps the answer and the reasoning before it", () => {
+      const message = toAssistant({
+        ...structuredTextAssistantMessage,
+        content: [
+          { type: "reasoning", text: "Checking notes and emails." },
+          ...structuredTextAssistantMessage.content,
+        ],
+      });
+
+      expect(message?.json).toBeUndefined();
+      expect(message?.thinking?.[0]?.content).toBe(
+        "Checking notes and emails.",
+      );
+      expect(message?.content).toEqual([
+        { type: "text", text: jsonText(structuredTextAnswer) },
+      ]);
+    });
+
+    it("renders the answer inline after a string text part", () => {
+      const message = toAssistant({
+        role: "assistant",
+        content: [
+          { type: "text", text: "Here is the review:" },
+          ...structuredTextAssistantMessage.content,
+        ],
+      });
+
+      expect(message?.content).toEqual([
+        { type: "text", text: "Here is the review:" },
+        { type: "text", text: jsonText(structuredTextAnswer) },
+      ]);
+    });
+
+    it("leaves string text parts as plain string content", () => {
+      expect(
+        toAssistant({
+          role: "assistant",
+          content: [
+            { type: "text", text: "**Summary:** " },
+            { type: "output_text", text: "nothing is blocking." },
+          ],
+        })?.content,
+      ).toBe("**Summary:** nothing is blocking.");
+    });
+
+    it("leaves a tool-call-only message without content", () => {
+      const message = toAssistant({
+        role: "assistant",
+        content: [
+          {
+            type: "tool-call",
+            toolCallId: "call-1",
+            toolName: "add_appointment",
+            input: {},
+          },
+        ],
+      });
+
+      expect(message?.content).toBeUndefined();
+      expect(message?.json).toBeUndefined();
+      expect(message?.tool_calls).toHaveLength(1);
     });
   });
 });
