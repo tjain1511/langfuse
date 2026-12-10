@@ -134,11 +134,17 @@ function toChatMessages(message: NormalizedMessage): ProjectedMessage {
   const toolCalls: ReturnType<typeof toToolCallPart>[] = [];
   const toolResults: Extract<NormalizedMessagePart, { type: "tool-result" }>[] =
     [];
-  // Data next to text or images renders inline; otherwise the renderer would
-  // hide it behind the passthrough toggle.
+  // Data next to anything else the message renders (text, images, reasoning,
+  // tool calls) renders inline. Otherwise a message with reasoning or tool
+  // calls has no `content`, so the renderer either shows it as JSON-only
+  // (dropping the reasoning) or hides the data behind the passthrough toggle.
+  // A structured-output `text` part (`text` is an object) normalizes to data,
+  // so this is what keeps a model's structured answer visible.
   const inlineData = message.parts.some(
     (part) =>
       part.type === "text" ||
+      part.type === "reasoning" ||
+      part.type === "tool-call" ||
       (part.type === "file" && part.mediaType?.startsWith("image/")),
   );
 
